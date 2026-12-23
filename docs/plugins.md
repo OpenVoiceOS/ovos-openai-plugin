@@ -54,7 +54,7 @@ Summarizes a document via `summarize(document, lang=None) -> str`. The prompt is
 - **Class:** `ovos_openai_plugin.translate.OpenAITextTranslator` (`LanguageTranslator`)
 
 `translate(text, target=None, source=None) -> str`. Language codes are expanded to human-readable
-names (via `langcodes`) before being inserted into the prompt. If `target` is omitted, the configured
+names (via `linguatag`) before being inserted into the prompt. If `target` is omitted, the configured
 `lang` from OVOS configuration is used. If `source` is omitted, the model auto-detects it.
 
 ## `ovos-lang-detect-openai-plugin`: Language detector

@@ -17,7 +17,7 @@ dependencies = [
     "ovos-utils>=0.3.5,<1.0.0",
     "ovos-config>=0.2.0,<4.0.0",
     "sentence-stream>=1.0.0,<2.0.0",
-    "langcodes[data]",
+    "linguatag>=7.6.0a1",
 ]
 
 [project.optional-dependencies]
