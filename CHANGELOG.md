@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.15a1](https://github.com/OpenVoiceOS/ovos-openai-plugin/tree/2.0.15a1) (2026-12-23)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-openai-plugin/compare/2.0.14a1...2.0.15a1)
+
+**Merged pull requests:**
+
+- fix: name languages with linguatag, not langcodes [\#96](https://github.com/OpenVoiceOS/ovos-openai-plugin/pull/96) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- ci: publish the alpha when a fork pull request is merged [\#95](https://github.com/OpenVoiceOS/ovos-openai-plugin/pull/95) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [2.0.14a1](https://github.com/OpenVoiceOS/ovos-openai-plugin/tree/2.0.14a1) (2026-10-20)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-openai-plugin/compare/2.0.13a3...2.0.14a1)
