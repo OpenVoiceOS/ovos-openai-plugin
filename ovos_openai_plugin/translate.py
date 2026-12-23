@@ -1,11 +1,10 @@
 from typing import Optional, Dict, Set
 
-from langcodes import Language
+from linguatag import language_name, standardize_lang
 from ovos_config import Configuration
 from ovos_plugin_manager.templates.agents import AgentMessage, MessageRole
 from ovos_plugin_manager.templates.language import LanguageTranslator, LanguageDetector
 from ovos_utils import classproperty
-from ovos_utils.lang import standardize_lang_tag
 
 from ovos_openai_plugin.api import OpenAIChatCompletions
 
@@ -35,9 +34,9 @@ class OpenAITextTranslator(LanguageTranslator):
             str: The translated text.
         """
         target = target or Configuration()["lang"]
-        tgt = Language.get(target).display_name('en')
+        tgt = language_name(target) or target
         if source:
-            src = Language.get(source).display_name('en')
+            src = language_name(source) or source
             prompt = f"Translate the following text from {src} into {tgt}.\n{src}: {text}\n{tgt}: "
         else:
             prompt = f"Translate the following text into {tgt}.\nOriginal: {text}\nTranslated to {tgt}: "
@@ -61,10 +60,10 @@ class OpenAITextLangDetector(LanguageDetector):
                               "with BCP-47 lang codes. You MUST answer ONLY with a language code")
 
     def detect(self, text: str) -> str:
-        return standardize_lang_tag(self.api.request([
+        return standardize_lang(self.api.request([
             AgentMessage(role=MessageRole.SYSTEM, content=self.system_prompt),
             AgentMessage(role=MessageRole.USER, content=f"Detect the language of this text: {text}")
-        ]))
+        ]), macro=True)
 
     def detect_probs(self, text: str) -> Dict[str, float]:
         lang = self.detect(text)
