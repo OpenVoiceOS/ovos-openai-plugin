@@ -1,51 +1,86 @@
 # Persona integration
 
-`ovos-chat-openai-plugin` plugs into [ovos-persona](https://github.com/OpenVoiceOS/ovos-persona) as a
-chat agent. Personas are JSON files placed in `~/.config/ovos_persona/`.
+<!-- agent-hint
+covers: the persona file, activation, memory, the demo persona and a persona server
+source: ovos_openai_plugin/__init__.py, ovos_openai_plugin/chat.py, pyproject.toml
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/rag-memory.md
+-->
 
-## Minimal persona
+This page tells you how to make a persona that answers with the chat engine.
+[ovos-persona](https://github.com/OpenVoiceOS/ovos-persona) loads the persona and runs the conversation.
+
+```bash
+uv pip install --prerelease=allow ovos-openai-plugin ovos-persona
+```
+
+## Persona file
+
+Put a JSON file in `~/.config/ovos_persona/`:
 
 ```json
 {
-  "name": "My Local LLM",
-  "solvers": [
-    "ovos-chat-openai-plugin"
-  ],
+  "name": "My LLM",
+  "handlers": ["ovos-chat-openai-plugin"],
   "ovos-chat-openai-plugin": {
-    "api_url": "https://llama.smartgic.io/v1",
+    "api_url": "https://api.openai.com/v1",
     "key": "sk-xxxx",
-    "model": "llama3.1:8b",
-    "system_prompt": "You are a helpful assistant who gives short, factual answers."
+    "system_prompt": "You are a helpful assistant. Give short answers."
   }
 }
 ```
 
-- The `solvers` list contains the **plugin name** of the chat engine that answers.
-- A top-level key matching the plugin name holds that plugin's configuration.
+| Field | Effect |
+|---|---|
+| `name` | Name that you say. Without it, ovos-persona uses the file name. |
+| `handlers` | Plugin names that answer, in order. ovos-persona also accepts the field name `solvers`. |
+| `ovos-chat-openai-plugin` | The [configuration](configuration.md) of the chat engine |
 
-Enable it at runtime by saying *"Chat with My Local LLM"*.
+With the persona pipeline of ovos-persona in your intent pipeline, say "chat with My LLM".
 
-## Short-term memory
+When a request to the server fails, ovos-persona tries the next plugin in `handlers`.
 
-Multi-turn memory is provided by ovos-persona itself (the
-`ovos-agents-short-term-memory-plugin`, enabled by default), **not** by this plugin. Each session's
-conversation history is rebuilt and passed to `continue_chat` / `stream_sentences`, so the chat engine
-remains stateless. To pick a different memory backend, set `"memory_module"` in the persona config (or
-`null` to disable memory).
+## Memory
 
-## Requirements
+The chat engine keeps no history.
+ovos-persona keeps the history of each session and gives it to the engine.
+Its default memory plugin is `ovos-agents-short-term-memory-plugin`.
+The field `memory_module` selects another memory plugin, and `null` turns memory off.
 
-This plugin uses the OPM **agents framework**. Solver plugins are deprecated, so a persona names the
-chat engine `ovos-chat-openai-plugin`. Install `ovos-persona` next to the plugin with
-`pip install --pre ovos-persona`.
+A memory plugin can return context as a system message.
+The chat engine removes system messages unless `allow_system_prompts` is `true`.
+To answer with passages from your documents, see [RAG memory](rag-memory.md).
 
-## End-to-end test
+## Demo persona
 
-`test/end2end/test_e2e_persona_pipeline.py` exercises this integration with
-[ovoscope](https://github.com/OpenVoiceOS/ovoscope): it boots a MiniCroft instance with the persona
-pipeline, points the chat engine at a local OpenAI-compatible stub server (no network, no key), drives a
-real `recognizer_loop:utterance` through the pipeline, and asserts a `speak` message is produced and the
-user turn is recorded in per-session memory.
+The package registers a persona with the name `Remote Llama`.
+It sends requests to `https://llama.smartgic.io/v1` with the model `llama3.1:8b`.
+ovos-persona loads it from the installed package, with no file.
+
+A third party runs that server, so the text of a request to this persona leaves your device.
+ovos-persona reads its settings from `intents`, in the section `ovos-persona-pipeline-plugin`.
+Without a `default_persona` setting, the default is the first persona that ovos-persona loaded.
+Persona files load before the personas of installed packages.
+
+To keep the demo persona unloaded, add it to the blacklist:
+
+```json
+{
+  "intents": {
+    "ovos-persona-pipeline-plugin": {
+      "default_persona": "My LLM",
+      "persona_blacklist": ["Remote Llama"]
+    }
+  }
+}
+```
+
+## Persona server
+
+[ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server) serves a persona with an OpenAI-compatible API.
+Point `api_url` at its `/openai/v1` base, for example `http://localhost:8337/openai/v1`.
+The server then holds the API keys and does the model work.
 
 ---
-[← Available plugins](plugins.md) · [Home](../README.md)
+[← Configuration](configuration.md) · [Home](index.md) · [RAG memory →](rag-memory.md)

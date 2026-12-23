@@ -1,175 +1,121 @@
 # RAG memory
 
-`ovos-openai-rag-memory-plugin` (`ovos_openai_plugin.rag_memory.PersonaServerRAGMemory`) is an
-`AgentContextManager` plugin (entry point group `opm.agents.memory`). Before each turn, it searches a
-vector store hosted by an OpenAI-compatible server and injects the retrieved chunks into the
-conversation context that the persona's chat engine sees. The chat engine still generates the answer.
-This plugin only decides what context the engine gets, so it composes with any `opm.agents.chat`
-backend and does not replace it.
+<!-- agent-hint
+covers: the vector store memory plugin, its search request, its keys, inject modes and failures
+source: ovos_openai_plugin/rag_memory.py, ovos_openai_plugin/chat.py
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/persona-integration.md
+-->
 
-## What it talks to
+This page tells you how to give a persona answers from your documents.
+The plugin `ovos-openai-rag-memory-plugin` searches a vector store before each turn and adds the passages to the conversation.
+The chat engine of the persona writes the answer.
 
-The plugin sends one request per turn:
-
-```
-POST {api_url}/vector_stores/{vector_store_id}/search
-{"query": "<utterance or folded history>", "max_num_results": <int>}
-```
-
-It expects a JSON body with a `data` list of `{"content": ..., "file_id": ..., "score": ...}` hits, the
-shape used by the OpenAI vector stores API. It does not upload documents, create the vector store, or
-run embeddings itself. The store must already exist and hold documents before you use this plugin. It
-also does not call the `/files` or `/embeddings` endpoints directly. The server or script that builds the
-vector store uses those endpoints ahead of time (see below).
-
-## Building the vector store
-
-Point `api_url` at a server that implements the OpenAI files, embeddings, and vector-stores surface.
-[`ovos-persona-server`](https://github.com/OpenVoiceOS/ovos-persona-server) is such a server. It exposes
-`/openai/v1/files`, `/openai/v1/embeddings`, and vector-store creation and search, backed by a local
-embeddings plugin. You can build and query a knowledge base without leaving the machine. Use the
-OpenAI Python SDK, pointed at the server:
-
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="http://localhost:8337/openai/v1", api_key="unused")
-
-f = client.files.create(file=("cats.txt", b"cats are fluffy animals that purr."), purpose="assistants")
-store = client.vector_stores.create(name="example-kb")
-client.vector_stores.files.create(vector_store_id=store.id, file_id=f.id)
+```mermaid
+flowchart LR
+    U[User sentence] --> M[RAG memory]
+    M -->|search| V[(Vector store)]
+    V -->|passages| M
+    M -->|messages with context| C[Chat engine]
+    C --> A[Answer]
 ```
 
-`store.id` is the `vector_store_id` this plugin is configured with. Any server that implements the same
-OpenAI vector-stores contract works the same way, and that includes hosted OpenAI. `ovos-persona-server`
-is the fully local option.
+## Persona file
 
-## Enabling it
-
-Set the plugin as the persona's `memory_module`, alongside a chat engine in `solvers`:
+The plugin needs ovos-persona 0.9.0a6 or later, which gives the configuration block to a memory plugin.
 
 ```json
 {
   "name": "kb-assistant",
-  "solvers": ["ovos-chat-openai-plugin"],
+  "handlers": ["ovos-chat-openai-plugin"],
   "ovos-chat-openai-plugin": {
-    "api_url": "http://localhost:8080/v1",
-    "key": "sk-none",
-    "model": "my-model",
+    "api_url": "https://api.openai.com/v1",
+    "key": "sk-xxxx",
     "allow_system_prompts": true
   },
   "memory_module": "ovos-openai-rag-memory-plugin",
   "ovos-openai-rag-memory-plugin": {
     "api_url": "http://localhost:8337/openai/v1",
     "vector_store_id": "vs_abc123",
-    "key": null,
-    "retrieval": {
-      "max_num_results": 5,
-      "min_score": null,
-      "query_mode": "utterance",
-      "query_history_turns": 3
-    },
-    "context": {
-      "header": "Use the following context to answer the user's question.",
-      "chunk_prefix": "- ",
-      "chunk_separator": "\n\n",
-      "include_sources": false,
-      "tool_name": "search_knowledge_base"
-    },
-    "inject_mode": "system",
-    "system_prompt": "You are a helpful assistant.",
-    "max_history": 10
+    "system_prompt": "You are a helpful assistant."
   }
 }
 ```
 
-### With `ovos-chat-openai-plugin`
+The chat engine and the memory plugin each have their own `api_url` and `key`.
 
-`ovos-chat-openai-plugin` removes every system message unless
-`allow_system_prompts` is `true`. The default `inject_mode` is `system`, so the
-retrieved context is removed with it. With the configuration above and
-`allow_system_prompts` off, the plugin's `system_prompt` and the retrieved context are two system messages, and
-the log says `dropped 2 system message(s) before the request`.
+## Vector store
 
-Set `allow_system_prompts` to `true`, or set `inject_mode` to `user`. With
-`inject_mode` set to `user` and `allow_system_prompts` off, the plugin's own
-`system_prompt` is still removed, and the log says `dropped 1 system message(s)`.
+The plugin only searches. It does not upload documents, make a vector store or make embeddings.
+Make the store first, on a server with the OpenAI vector store search endpoint.
+[ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server) is such a server:
+see its [RAG guide](https://github.com/OpenVoiceOS/ovos-persona-server/blob/dev/docs/rag.md).
 
-A run in which the vector store search returned one chunk about a bakery gave these
-answers to "When does the Pixel Bakery close on Saturday?":
+The plugin sends one request for each turn:
 
-| `allow_system_prompts` | `inject_mode` | Answer |
+```text
+POST {api_url}/vector_stores/{vector_store_id}/search
+{"query": "<search text>", "max_num_results": 5}
+```
+
+It reads the `data` list of the reply.
+Each item has `content`, `file_id` and `score`.
+The `content` value is a text, or a list of parts with a `text` field.
+
+## Keys
+
+The plugin raises `ValueError` without `api_url` or `vector_store_id`, or with an unknown `inject_mode`.
+ovos-persona then does not load the persona, and logs `Failed to load`.
+
+| Key | Default | Effect |
 |---|---|---|
-| `false` | `system` | I don't have any information about a specific "Pixel Bakery" or its operating hours. Can you please provide more context or clarify which Pixel Bakery you are referring to? I'll do my best to help. |
-| `true` | `system` | The Pixel Bakery closes at 14:30 on Saturdays. |
-| `false` | `user` | The Pixel Bakery closes at 14:30 on Saturdays. |
+| `api_url` | `null` | Required. Base URL of the server that holds the vector store. |
+| `vector_store_id` | `null` | Required. Identifier of the vector store. |
+| `key` | `null` | Bearer token for the search request |
+| `max_history` | `10` | Number of messages kept for each session. `0` removes the limit. |
+| `retrieval.max_num_results` | `5` | Largest number of passages that the search asks for |
+| `retrieval.min_score` | `null` | The plugin drops passages with a lower score |
+| `retrieval.query_mode` | `"utterance"` | `"history"` adds earlier user sentences to the search text |
+| `retrieval.query_history_turns` | `3` | Number of earlier user sentences in `"history"` mode |
+| `context.header` | `"Use the following retrieved context to answer the user's question. If the answer is not in the context, say you don't know."` | Text before the passages |
+| `context.chunk_prefix` | `"- "` | Text before each passage |
+| `context.chunk_separator` | `"\n\n"` | Text between passages |
+| `context.include_sources` | `false` | `true` puts the `file_id` in brackets before each passage |
+| `context.tool_name` | `"search_knowledge_base"` | Tool name in the `tool` inject mode |
+| `inject_mode` | `"system"` | Where the passages go |
+| `system_prompt` | `""` | System prompt of the memory plugin |
+| `system_prompt_template` | `"{system}\n\n{header}\n\nContext:\n{context}"` | Template for the `system_prompt` inject mode |
+| `user_template` | `"{header}\n\nContext:\n{context}\n\nQuestion: {utterance}"` | Template for the `user` inject mode |
 
-## Configuration reference
+## Inject modes
 
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `api_url` | str | *(required)* | Base URL (the `/v1` root) of the OpenAI-compatible server that hosts the vector store. |
-| `vector_store_id` | str | *(required)* | Id of the vector store to search, as returned by the server's vector-store creation call. |
-| `key` | str | `None` | Bearer token sent as `Authorization: Bearer <key>`. Omit for local servers that do not require authentication. |
-| `max_history` | int | `10` | Number of prior messages retained per session and replayed into the context on each turn. `0` disables retention. |
-| `retrieval.max_num_results` | int | `5` | Maximum number of chunks requested from the search call. |
-| `retrieval.min_score` | float | `None` | Drop hits scoring below this value. `None` keeps every hit the server returns. |
-| `retrieval.query_mode` | str | `"utterance"` | `"utterance"` searches with the current turn only. `"history"` folds prior user turns into the query. |
-| `retrieval.query_history_turns` | int | `3` | Number of prior user turns folded into the query when `query_mode` is `"history"`. |
-| `context.header` | str | *(built-in instruction)* | Sentence introducing the retrieved context to the model. |
-| `context.chunk_prefix` | str | `"- "` | Text prepended to each retrieved chunk. |
-| `context.chunk_separator` | str | `"\n\n"` | Text joining chunks together. |
-| `context.include_sources` | bool | `false` | If `true`, prefix each chunk with its `file_id` in brackets. |
-| `context.tool_name` | str | `"search_knowledge_base"` | Name of the synthetic tool call used when `inject_mode` is `"tool"`. |
-| `inject_mode` | str | `"system"` | How retrieved context enters the prompt. See below. |
-| `system_prompt` | str | `""` | The persona's base system prompt, forwarded from the persona config. |
-| `system_prompt_template` | str | `"{system}\n\n{header}\n\nContext:\n{context}"` | Template used when `inject_mode` is `"system_prompt"`. |
-| `user_template` | str | `"{header}\n\nContext:\n{context}\n\nQuestion: {utterance}"` | Template used when `inject_mode` is `"user"`. |
+| `inject_mode` | Where the passages go | With `allow_system_prompts` set to `false` |
+|---|---|---|
+| `system` | In their own system message | The engine removes them |
+| `system_prompt` | In one system message with `system_prompt` | The engine removes them |
+| `developer` | In a message with the `developer` role | The model gets them |
+| `user` | In the last user message | The model gets them |
+| `tool` | In the result of a tool call, before the last user message | The model gets them |
 
-### `inject_mode`
+The `developer` mode needs a server that accepts the `developer` role.
+The `tool` mode needs a server that accepts tool call messages.
+The plugin makes that tool call itself, with the user sentence as its `query` argument.
 
-- `system` (default): the persona's `system_prompt` stays its own message. The plugin adds the retrieved
-  context as a separate system message before the user turn. This keeps the base system prompt stable
-  and cacheable.
-- `developer`: the same as `system`, but the context message uses the `developer` role.
-- `system_prompt`: the plugin folds the context into the persona's system prompt with
-  `system_prompt_template`. The result is one combined system message instead of two.
-- `user`: the plugin prepends the context to the final user message with `user_template`. It adds no
-  separate message.
-- `tool`: the plugin presents the context as the result of a tool call. A synthetic assistant
-  `tool_calls` turn (a `search_knowledge_base` call that carries the query) comes first. A
-  `MessageRole.TOOL` message that carries the chunks follows, just before the user utterance. This mode
-  needs a chat engine with tool-call support.
+With `allow_system_prompts` set to `false`, the engine also removes the `system_prompt` of the memory plugin.
+Put the prompt in the `system_prompt` of the chat engine in that case.
 
-If the search returns no hits, `context` is empty and no injection happens. The plugin sends only the
-base system prompt (if any) and the user utterance, unchanged.
+When the search returns no passage, the plugin adds no context.
 
-## Local vs. hosted
+## Failures
 
-The plugin does not distinguish a local server from a hosted one. It reaches both the same way, through
-`api_url` and the vector-stores search contract:
+A search that fails does not stop the persona.
+The plugin logs `RAG search failed (...); proceeding without retrieved context`, and the model answers without passages.
+This occurs, for example, when the server has no search endpoint or rejects the key.
+When answers do not use your documents, look for that line in the log.
 
-- **Local**: point `api_url` at a locally running `ovos-persona-server` (or any other self-hosted server
-  implementing the same contract), and omit `key` if that server does not require authentication.
-- **Hosted**: point `api_url` at a remote OpenAI-compatible endpoint and set `key` to the bearer token it
-  expects.
-
-## Failure modes
-
-`build_conversation_context` wraps `_search()` in a broad `try/except`, so a failed search never raises
-out of the plugin. The plugin logs `RAG search failed (...); proceeding without retrieved context` and
-falls back to the plain conversation. The persona still answers, but without retrieval augmentation.
-This covers the two visible failure cases:
-
-- **Endpoint missing the vector-stores search API.** A server that only implements `/chat/completions`
-  (no files, embeddings or vector-stores support) returns a non-2xx response, typically 404, from
-  `resp.raise_for_status()`. The plugin skips retrieval for that turn.
-- **Authentication failure.** A missing or wrong `key` against a server that requires one returns 401 or
-  403 from `resp.raise_for_status()`. The plugin skips retrieval for that turn.
-
-Both failures degrade silently to a context-free answer. The user hears no error. The
-`RAG search failed` log line is the only signal that retrieval stopped. Check it when answers stop
-reflecting the knowledge base.
+The search request has no timeout.
+A server that accepts the connection and does not answer holds the turn.
 
 ---
-[← Available plugins](plugins.md) · [Home](../README.md) · [Persona integration →](persona-integration.md)
+[← Persona integration](persona-integration.md) · [Home](index.md)
