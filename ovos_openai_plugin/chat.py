@@ -99,9 +99,9 @@ class OpenAIChatEngine(ChatEngine):
                     sysm = AgentMessage(role=MessageRole.SYSTEM,
                                         content=self.system_prompt + "\n" + messages[0].content)
                 # replace existing system prompt
-                messages[0] = sysm
+                messages = [sysm, *messages[1:]]
             else:
-                messages.insert(0, sysm)
+                messages = [sysm, *messages]
         return messages
 
     def continue_chat(self, messages: List[AgentMessage],
