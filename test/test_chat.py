@@ -118,3 +118,13 @@ class TestStreamSentencesFlushesTheTail:
         mock_stream.return_value = iter(["It costs 5."])
         eng = OpenAIChatEngine({"api_url": "http://x/v1"})
         assert " ".join(eng.stream_sentences([_u("hi")])) == "It costs 5."
+
+
+def test_the_messages_of_the_caller_do_not_change():
+    engine = OpenAIChatEngine({"model": "m", "system_prompt": "You are Bob.",
+                               "allow_system_prompts": True})
+    messages = [AgentMessage(role=MessageRole.SYSTEM, content="context"),
+                AgentMessage(role=MessageRole.USER, content="hi")]
+    first = engine.validate_messages(messages)
+    assert [m.content for m in messages] == ["context", "hi"]
+    assert engine.validate_messages(messages) == first
