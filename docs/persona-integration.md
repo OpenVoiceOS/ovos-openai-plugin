@@ -39,7 +39,8 @@ Put a JSON file in `~/.config/ovos_persona/`:
 
 With the persona pipeline of ovos-persona in your intent pipeline, say "chat with My LLM".
 
-When a request to the server fails, ovos-persona tries the next plugin in `handlers`.
+When a request to the server fails before the first sentence of the answer, ovos-persona tries the next plugin in `handlers`.
+When it fails after the first sentence, the answer stops there.
 
 ## Memory
 
