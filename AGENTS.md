@@ -15,7 +15,7 @@ OVOS plugins that use an OpenAI-compatible API: chat engine, RAG memory, summari
 | `ovos_openai_plugin/__init__.py` | Exports and the `LLAMA_DEMO` persona |
 | `ovos_openai_plugin/version.py` | Release automation writes it. Do not edit it. |
 | `test/` | Unit tests |
-| `test/end2end/` | One ovoscope test of the chat engine in a persona, with a local stub server |
+| `test/end2end/` | One ovoscope test file: the chat engine in a persona, with a local stub server |
 | `docs/` | User documentation. `docs/check_examples.py` compares it with the source. |
 | `pyproject.toml` | Metadata, dependencies and entry points |
 

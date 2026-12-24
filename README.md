@@ -8,7 +8,7 @@ verify: python3 docs/check_examples.py
 see: docs/index.md
 -->
 
-This package holds [OpenVoiceOS](https://openvoiceos.org) plugins that use an OpenAI-compatible Chat Completions API.
+This package holds [OpenVoiceOS](https://openvoiceos.org) plugins that use a server with an OpenAI-compatible API.
 With them, OVOS can chat, summarize, translate, detect a language and rewrite spoken replies with a language model.
 The model runs on OpenAI or on another server with the same API, such as ollama, llama.cpp, vLLM or LocalAI.
 
@@ -33,7 +33,9 @@ The option `--prerelease=allow` is necessary, because these pages describe the p
 The stable release on PyPI does not have the chat engine, the RAG memory, the translator or the language detector.
 
 Run the command in the environment that runs OpenVoiceOS, then restart OpenVoiceOS.
-The plugins need a server with the OpenAI `/chat/completions` endpoint, and an API key when that server asks for one.
+The plugins need a server with the OpenAI `/chat/completions` endpoint.
+The RAG memory plugin is the exception: it needs the vector store search endpoint.
+Set an API key when the server asks for one.
 To use a persona, also install [ovos-persona](https://github.com/OpenVoiceOS/ovos-persona):
 
 ```bash

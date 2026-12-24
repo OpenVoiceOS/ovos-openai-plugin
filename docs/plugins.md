@@ -22,7 +22,7 @@ The engine answers a conversation that is a list of messages. A [persona](person
 
 | Method | Result |
 |---|---|
-| `continue_chat(messages, tools=None)` | The full reply, as one `AgentMessage` |
+| `continue_chat(messages, session_id="default", lang=None, units=None, tools=None)` | The full reply, as one `AgentMessage` |
 | `stream_tokens(messages)` | The reply in pieces, as the server sends them. A piece can be part of a word. |
 | `stream_sentences(messages)` | The reply one sentence at a time, for text-to-speech |
 | `get_response(utterance)` | The reply text to one user sentence |
@@ -44,9 +44,11 @@ for sentence in bot.stream_sentences([question]):
 ### Tool calls
 
 The engine sets `supports_tools = True`.
-The argument `tools` of `continue_chat` takes `ToolBox` objects, OpenAI tool dictionaries, or a list of both.
+The keyword argument `tools` of `continue_chat` takes `ToolBox` objects, OpenAI tool dictionaries, or a list of both.
 When the model asks for a tool, the reply has the request in `tool_calls`.
-Run the tool, add the result as a `MessageRole.TOOL` message with the same `tool_call_id`, and call `continue_chat` again.
+Add the reply to the messages.
+Run the tool, and add the result as a `MessageRole.TOOL` message with the same `tool_call_id`.
+Then call `continue_chat` again.
 The two stream methods do not take tools.
 The `ovos-native-toolcall-loop` engine of [ovos-agentic-loop](https://github.com/OpenVoiceOS/ovos-agentic-loop) runs this loop.
 

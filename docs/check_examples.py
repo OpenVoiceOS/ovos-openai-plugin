@@ -136,6 +136,21 @@ plugin_keys = {
 for heading, (module, _) in plugin_keys.items():
     own = set(gets(module, "self.config")) - set(connection)
     check(heading, sorted(plain(r[0]) for r in rows(section(config_page, heading), "Key")), sorted(own))
+
+
+def or_default(module, key):
+    """The literal after ``or`` in ``self.config.get("key") or <literal>``, else the ``get`` default."""
+    for node in ast.walk(ast.parse((SRC / module).read_text(encoding="utf-8"))):
+        if (isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or)
+                and ast.unparse(node.values[0]) == f"self.config.get({key!r})"):
+            return ast.literal_eval(node.values[1])
+    return gets(module, "self.config")[key]
+
+
+for heading, module, keys in (("Chat engine keys", "chat.py", ("system_prompt", "allow_system_prompts")),
+                              ("Dialog transformer keys", "dialog_transformers.py", ("rewrite_prompt",))):
+    table = {plain(r[0]): r[1] for r in rows(section(config_page, heading), "Key")}
+    check(f"{heading} defaults", {k: literal(table[k]) for k in keys}, {k: or_default(module, k) for k in keys})
 check("translate.py keys", sorted(gets("translate.py", "self.config")), sorted([*connection, "system_prompt"]))
 
 # default prompts

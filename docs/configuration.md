@@ -43,7 +43,7 @@ The key `extra_params` is a mapping that the plugin merges into the request body
 - It can replace a field, such as `max_tokens` or `temperature`.
 - A value of `null` removes the field from the request, for a server that rejects it.
 - It cannot replace or remove `messages`. The plugin logs a warning and ignores that entry.
-- A value that is not a mapping has no effect, and the plugin logs a warning.
+- When `extra_params` is not a mapping, it has no effect. The plugin logs a warning, except when the value is `null`.
 
 ```json
 {
