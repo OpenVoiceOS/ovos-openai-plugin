@@ -37,7 +37,7 @@ uv pip install --python .venv/bin/python --prerelease=allow -e ".[test]"
 
 ## Rules that tests enforce
 
-- `extra_params` merges last, and `null` removes a field. It never changes `messages` (`test/test_extra_params.py`).
+- `extra_params` merges after the request fields, and `null` removes a field. It never changes `messages` (`test/test_extra_params.py`).
 - A wrong `extra_params` type logs a warning and raises no error (`test/test_extra_params.py`).
 - The chat engine warns once when it removes a system message, and the warning names the two settings (`test/test_dropped_system_warning.py`).
 - `stream_sentences` returns the last text of a stream, with or without final punctuation (`test/test_chat.py`).

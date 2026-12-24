@@ -96,6 +96,22 @@ methods = {n.name for n in chat.body if isinstance(n, ast.FunctionDef)} | {"get_
 named = {plain(r[0]).split("(")[0] for r in rows(page("docs/plugins.md"), "Method")}
 check("chat engine methods", sorted(named - methods), [])
 
+
+def signature(function):
+    """``[(name, default)]`` of a function, without ``self``; the default is ``None`` when it has none."""
+    args = [a.arg for a in function.args.args if a.arg != "self"]
+    defaults = [ast.unparse(d) for d in function.args.defaults]
+    return list(zip(args, [None] * (len(args) - len(defaults)) + defaults))
+
+
+# a documented signature is the start of the real one, in the same order
+real = {n.name: signature(n) for n in chat.body if isinstance(n, ast.FunctionDef)}
+for row in rows(page("docs/plugins.md"), "Method"):
+    documented = ast.parse(f"def {plain(row[0])}: pass").body[0]
+    if documented.name in real:
+        shown = signature(documented)
+        check(f"signature of {documented.name}", shown, real[documented.name][:len(shown)])
+
 # demo persona values
 init = ast.parse((SRC / "__init__.py").read_text(encoding="utf-8"))
 demo = next(ast.literal_eval(n.value) for n in init.body

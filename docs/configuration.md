@@ -37,12 +37,13 @@ The request field `n` is `1`.
 ## Other request fields
 
 Servers and models differ in the fields that they accept.
-The key `extra_params` is a mapping that the plugin merges into the request body last.
+The key `extra_params` is a mapping that the plugin merges into the request body after the fields above.
 
 - It can add a field, such as `reasoning_effort` or `top_k`.
 - It can replace a field, such as `max_tokens` or `temperature`.
 - A value of `null` removes the field from the request, for a server that rejects it.
 - It cannot replace or remove `messages`. The plugin logs a warning and ignores that entry.
+- It cannot change or remove `stream` in a stream request. The plugin sets that field to `true` after the merge.
 - When `extra_params` is not a mapping, it has no effect. The plugin logs a warning, except when the value is `null`.
 
 ```json
