@@ -123,3 +123,26 @@ class TestSearchContentShapes:
 
     def test_empty_parts_skipped(self):
         assert self._hits([{"content": [], "file_id": "f2", "score": 0.7}]) == []
+
+
+class TestHistoryLimit:
+    TURNS = [AgentMessage(MessageRole.USER, "one"), AgentMessage(MessageRole.ASSISTANT, "two"),
+             AgentMessage(MessageRole.USER, "three"), AgentMessage(MessageRole.ASSISTANT, "four")]
+
+    def _contents(self, **config):
+        mem = PersonaServerRAGMemory({**_CFG, **config})
+        mem.update_history(self.TURNS, "s1")
+        return [m.content for m in mem.get_history("s1")]
+
+    def test_zero_keeps_no_history(self):
+        assert self._contents(max_history=0) == []
+
+    def test_a_limit_keeps_the_last_messages(self):
+        assert self._contents(max_history=2) == ["three", "four"]
+
+
+@patch("ovos_openai_plugin.rag_memory.requests.post")
+def test_the_search_request_has_a_timeout(mock_post):
+    mock_post.return_value = _search_response("ctx")
+    PersonaServerRAGMemory(_CFG).build_conversation_context("q?", "s1")
+    assert mock_post.call_args.kwargs["timeout"] == (10, 60)

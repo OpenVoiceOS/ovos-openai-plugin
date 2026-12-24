@@ -143,8 +143,8 @@ class PersonaServerRAGMemory(AgentContextManager):
         """Append ``new_messages`` to the session history, truncating to ``max_history``."""
         history = self.session2history.setdefault(session_id, [])
         history.extend(new_messages)
-        if self.max_history:
-            self.session2history[session_id] = history[-self.max_history:]
+        # history[-0:] is the whole list
+        self.session2history[session_id] = history[-self.max_history:] if self.max_history else []
 
     # ---------------------------------------------------------------- retrieval
     def _build_query(self, utterance: str, session_id: str) -> str:
@@ -162,7 +162,8 @@ class PersonaServerRAGMemory(AgentContextManager):
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
         payload = {"query": query, "max_num_results": self.max_num_results}
-        resp = requests.post(url, headers=headers, data=json.dumps(payload))
+        resp = requests.post(url, headers=headers, data=json.dumps(payload),
+                             timeout=(10, 60))
         resp.raise_for_status()
         hits: List[Tuple[str, str, float]] = []
         for item in resp.json().get("data", []):
