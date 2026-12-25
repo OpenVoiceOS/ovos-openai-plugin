@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.15a2](https://github.com/OpenVoiceOS/ovos-openai-plugin/tree/2.0.15a2) (2026-12-25)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-openai-plugin/compare/2.0.15a1...2.0.15a2)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#99](https://github.com/OpenVoiceOS/ovos-openai-plugin/pull/99) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [2.0.15a1](https://github.com/OpenVoiceOS/ovos-openai-plugin/tree/2.0.15a1) (2026-12-23)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-openai-plugin/compare/2.0.14a1...2.0.15a1)
