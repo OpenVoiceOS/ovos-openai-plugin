@@ -1,204 +1,139 @@
-# <img src='https://raw.githack.com/FortAwesome/Font-Awesome/master/svgs/solid/robot.svg' card_color='#40DBB0' width='50' height='50' style='vertical-align:bottom'/> OVOS OpenAI Plugin
+# OVOS OpenAI Plugin
 
-This package uses the [OpenAI Chat Completions API](https://platform.openai.com/docs/api-reference/chat) to
-provide OpenAI-compatible plugins for OpenVoiceOS. It works with any server that exposes the OpenAI
-`/chat/completions` contract, such as OpenAI, [ollama](https://ollama.com), llama.cpp, vLLM, or LocalAI.
-Point `api_url` at the server's `/v1` base to use it.
+<!-- agent-hint
+covers: what the package does, install, configuration and one Python example
+source: pyproject.toml, ovos_openai_plugin/__init__.py, ovos_openai_plugin/api.py, ovos_openai_plugin/chat.py
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/index.md
+-->
 
-This package provides:
+This package holds [OpenVoiceOS](https://openvoiceos.org) plugins that use a server with an OpenAI-compatible API.
+With them, OVOS can chat, summarize, translate, detect a language and rewrite spoken replies with a language model.
+The model runs on OpenAI or on another server with the same API, such as ollama, llama.cpp, vLLM or LocalAI.
 
-| Plugin | Entry point | Type | Purpose |
-|--------|-------------|------|---------|
-| `ovos-chat-openai-plugin` | `opm.agents.chat` | `ChatEngine` | Multi-turn chat agent (native tool/function calling) for [ovos-persona](https://github.com/OpenVoiceOS/ovos-persona) |
-| `ovos-openai-rag-memory-plugin` | `opm.agents.memory` | `AgentContextManager` | RAG memory: inject vector-store context from an [ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server) |
-| `ovos-summarizer-openai-plugin` | `opm.agents.summarizer` | `SummarizerEngine` | Summarize text for other plugins/skills |
-| `ovos-translate-openai-plugin` | `opm.lang.translate` | `LanguageTranslator` | LLM-backed text translation |
-| `ovos-lang-detect-openai-plugin` | `opm.lang.detect` | `LanguageDetector` | LLM-backed language detection |
-| `ovos-dialog-transformer-openai-plugin` | `opm.transformer.dialog` | `DialogTransformer` | Rewrite OVOS dialogs just before TTS in [ovos-audio](https://github.com/OpenVoiceOS/ovos-audio) |
+| Plugin name | Group | What it does |
+|---|---|---|
+| `ovos-chat-openai-plugin` | `opm.agents.chat` | Chat agent for a persona, with tool calls |
+| `ovos-openai-rag-memory-plugin` | `opm.agents.memory` | Adds passages from a vector store to the conversation |
+| `ovos-summarizer-openai-plugin` | `opm.agents.summarizer` | Summarizes a text |
+| `ovos-translate-openai-plugin` | `opm.lang.translate` | Translates a text |
+| `ovos-lang-detect-openai-plugin` | `opm.lang.detect` | Detects the language of a text |
+| `ovos-dialog-transformer-openai-plugin` | `opm.transformer.dialog` | Rewrites a reply before text-to-speech |
 
-The plugins use the [agents framework](https://github.com/OpenVoiceOS/ovos-plugin-manager) of
-ovos-plugin-manager (`AbstractAgentEngine`). A persona names the chat engine `ovos-chat-openai-plugin`.
+The package also registers a demo persona, `Remote Llama`.
 
 ## Install
 
 ```bash
-pip install --pre ovos-openai-plugin
+uv pip install --prerelease=allow ovos-openai-plugin
 ```
 
-## Persona Usage
+The option `--prerelease=allow` is necessary, because these pages describe the prerelease.
+The stable release on PyPI does not have the chat engine, the RAG memory, the translator or the language detector.
 
-To create your own persona using an OpenAI-compatible server, create a `.json` in `~/.config/ovos_persona/llm.json`:
+Run the command in the environment that runs OpenVoiceOS, then restart OpenVoiceOS.
+The plugins need a server with the OpenAI `/chat/completions` endpoint.
+The RAG memory plugin is the exception: it needs the vector store search endpoint.
+Set an API key when the server asks for one.
+To use a persona, also install [ovos-persona](https://github.com/OpenVoiceOS/ovos-persona):
+
+```bash
+uv pip install --prerelease=allow ovos-openai-plugin ovos-persona
+```
+
+## Configuration
+
+### Persona
+
+Save this file as `~/.config/ovos_persona/my-llm.json`:
 
 ```json
 {
-  "name": "My Local LLM",
-  "solvers": [
-    "ovos-chat-openai-plugin"
-  ],
+  "name": "My LLM",
+  "handlers": ["ovos-chat-openai-plugin"],
   "ovos-chat-openai-plugin": {
-    "api_url": "https://llama.smartgic.io/v1",
+    "api_url": "https://api.openai.com/v1",
     "key": "sk-xxxx",
-    "system_prompt": "You are a helpful assistant who gives very short and factual answers in maximum twenty words and you don't use emojis",
-    "model": "llama3.1:8b"
+    "system_prompt": "You are a helpful assistant. Give short answers."
   }
 }
 ```
 
-> The `solvers` key lists chat engine plugins. It also accepts solver plugins, which are deprecated.
+With the persona pipeline of ovos-persona in your intent pipeline, say "chat with My LLM".
 
-An OpenAI-compatible endpoint is not OpenAI, and the parameters that matter differ per provider and
-per model. `extra_params` is a mapping merged into the request body last, so it can add a field the
-plugin has no setting for (`reasoning_effort`, `thinking`, `top_k`, `repetition_penalty`...) or
-override one it always sends (`max_tokens`, `temperature`, `stop`...). A key set to `null` removes
-the field from the request instead of sending it, for a provider that rejects it. The conversation
-itself (`messages`) cannot be replaced or removed this way; that key is ignored and logged. A value
-that is not a mapping is ignored and logged rather than taking the assistant down mid-conversation.
+### mycroft.conf
+
+Add only the sections that you use.
 
 ```json
 {
-  "ovos-chat-openai-plugin": {
-    "api_url": "https://llama.smartgic.io/v1",
-    "model": "llama3.1:8b",
-    "extra_params": {
-      "reasoning_effort": "none",
-      "top_k": 40,
-      "stop": null
-    }
-  }
-}
-```
-
-Say "Chat with {name_from_json}" to enable it. See the
-[ovos-persona](https://github.com/OpenVoiceOS/ovos-persona) README for more details.
-
-This plugin also provides a default "Remote LLama" demo persona, pointing to a public server hosted by @goldyfruit.
-
-## RAG memory
-
-`ovos-openai-rag-memory-plugin` (`PersonaServerRAGMemory`) is a persona memory
-plugin. Before each turn, it searches a vector store on an
-[ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server) and injects
-the retrieved chunks into the conversation context. The persona's chat engine then
-answers. This plugin composes with any chat backend instead of owning the chat round-trip.
-
-Set it as the persona's `memory_module`:
-
-```json
-{
-  "name": "kb-assistant",
-  "solvers": ["ovos-chat-openai-plugin"],
-  "ovos-chat-openai-plugin": {
-    "api_url": "http://localhost:8080/v1",
-    "key": "sk-none",
-    "model": "my-model",
-    "allow_system_prompts": true
-  },
-  "memory_module": "ovos-openai-rag-memory-plugin",
-  "ovos-openai-rag-memory-plugin": {
-    "api_url": "http://localhost:8337/openai/v1",
-    "vector_store_id": "vs_...",
-    "inject_mode": "system",
-    "retrieval": {"max_num_results": 5}
-  }
-}
-```
-
-`ovos-chat-openai-plugin` removes system messages unless `allow_system_prompts`
-is `true`. The default `inject_mode` adds the retrieved context as a system
-message, so without that setting the model never sees the context.
-
-`inject_mode` selects how retrieved context enters the prompt: `system` (separate
-system message, default), `system_prompt`, `developer`, `user`, or `tool` (a
-synthetic `search_knowledge_base` tool-call result). Retrieval (`max_num_results`,
-`min_score`, `query_mode`) and context formatting are configurable. This feature
-requires an `ovos-persona` version that passes config to memory plugins. See
-[docs/rag-memory.md](docs/rag-memory.md) for the full configuration reference, how
-to build the vector store this plugin searches (files + embeddings, local or
-hosted), and its failure modes.
-
-## Dialog Transformer
-
-Rewrite text dynamically based on a persona, such as simplifying explanations or mimicking a tone.
-
-**Example:**
-- **`rewrite_prompt`:** `"rewrite the text as if you were explaining it to a 5-year-old"`
-- **Input:** `"Quantum mechanics is a branch of physics that describes the behavior of particles at the smallest scales."`
-- **Output:** `"Quantum mechanics is like a special kind of science that helps us understand really tiny things."`
-
-To enable this plugin, add the following to your `mycroft.conf`:
-
-```json
-"dialog_transformers": {
+  "dialog_transformers": {
     "ovos-dialog-transformer-openai-plugin": {
-        "api_url": "https://api.openai.com/v1",
-        "key": "sk-xxxx",
-        "model": "gpt-4o-mini",
-        "system_prompt": "Your task is to rewrite text as if it was spoken by a different character",
-        "rewrite_prompt": "rewrite the text as if you were explaining it to a 5-year-old"
+      "api_url": "https://api.openai.com/v1",
+      "key": "sk-xxxx",
+      "rewrite_prompt": "rewrite the text as if you were explaining it to a 5-year-old"
     }
+  },
+  "language": {
+    "translation_module": "ovos-translate-openai-plugin",
+    "detection_module": "ovos-lang-detect-openai-plugin",
+    "ovos-translate-openai-plugin": {
+      "api_url": "https://api.openai.com/v1",
+      "key": "sk-xxxx"
+    },
+    "ovos-lang-detect-openai-plugin": {
+      "api_url": "https://api.openai.com/v1",
+      "key": "sk-xxxx"
+    }
+  }
 }
 ```
 
-> The actual dialog text is appended after `rewrite_prompt` in the request.
+With a `rewrite_prompt`, the dialog transformer sends the text of skill replies to the server.
 
-## Direct Usage
+### Common keys
+
+Every plugin reads these keys, except the RAG memory plugin, which has [its own keys](docs/rag-memory.md).
+
+| Key | Default | Effect |
+|---|---|---|
+| `api_url` | `"https://api.openai.com/v1"` | Base URL of the server. The plugin adds `/chat/completions`. |
+| `key` | `""` | API key, sent as a Bearer token. An empty key sends no `Authorization` header. |
+| `model` | `"gpt-4o-mini"` | Model name that the server receives. Set it to a model that your server has. |
+
+The [configuration reference](docs/configuration.md) lists the other keys.
+
+## Example
 
 ```python
 from ovos_openai_plugin import OpenAIChatEngine
-from ovos_plugin_manager.templates.agents import AgentMessage, MessageRole
 
 bot = OpenAIChatEngine({
-    "key": "sk-XXX",
-    "model": "gpt-4o-mini",
-    "system_prompt": "You are helpful, creative, clever, and very friendly",
+    "api_url": "https://api.openai.com/v1",
+    "key": "sk-xxxx",
+    "system_prompt": "You give short answers.",
 })
 
-# one-shot answer
-print(bot.get_response("describe quantum mechanics in simple terms"))
-
-# multi-turn chat
-reply = bot.continue_chat([
-    AgentMessage(MessageRole.USER, "what is the capital of France?")
-])
-print(reply.content)
-
-# stream complete sentences (TTS friendly)
-for sentence in bot.stream_sentences([AgentMessage(MessageRole.USER, "tell me a short story")]):
-    print(sentence)
+print(bot.get_response("What is the capital of France?"))
 ```
 
-Translation and summarization:
-
-```python
-from ovos_openai_plugin import OpenAITextTranslator, OpenAISummarizer
-
-tx = OpenAITextTranslator({"key": "sk-XXX", "model": "gpt-4o-mini"})
-print(tx.translate("hello world", target="es-es"))
-
-summary = OpenAISummarizer({"key": "sk-XXX", "model": "gpt-4o-mini"})
-print(summary.summarize("a very long document ..."))
-```
-
-## Remote Persona / Proxies
-
-You can run any persona behind an OpenAI-compatible server with
-[ovos-persona-server](https://github.com/OpenVoiceOS/ovos-persona-server). This moves the workload to a
-standalone server, either for performance or to keep API keys in a single safe place. Then configure this
-plugin to point at your persona server as if it were OpenAI.
+The text of the answer depends on the model.
 
 ## Documentation
 
-- [Configuration reference](docs/configuration.md)
-- [Available plugins](docs/plugins.md)
-- [Persona integration](docs/persona-integration.md)
-- [RAG memory](docs/rag-memory.md)
-
----
+| Page | What you get there |
+|---|---|
+| [Plugins](docs/plugins.md) | Each plugin: its class, methods, configuration and Python use |
+| [Configuration](docs/configuration.md) | Every configuration key and its default, request errors and timeouts |
+| [Persona integration](docs/persona-integration.md) | Persona files, activation, memory and the demo persona |
+| [RAG memory](docs/rag-memory.md) | Answers that use passages from a vector store |
+| [OVOS technical manual](https://openvoiceos.github.io/beta-technical-manual/openai-plugin/) | This package in the context of OpenVoiceOS |
 
 ## Credits
 
-Developed by [TigreGótico](https://tigregotico.pt) for
-[OpenVoiceOS](https://openvoiceos.org).
+Developed by [TigreGótico](https://tigregotico.pt) for [OpenVoiceOS](https://openvoiceos.org).
+goldyfruit hosts the public server that the `Remote Llama` demo persona uses.
 
 [![NGI0 Commons Fund](./ngi.png)](https://nlnet.nl/project/OpenVoiceOS)
 
@@ -207,3 +142,7 @@ a fund established by [NLnet](https://nlnet.nl) with financial support from the
 European Commission's [Next Generation Internet](https://ngi.eu) programme, under
 the aegis of [DG Communications Networks, Content and Technology](https://commission.europa.eu/about-european-commission/departments-and-executive-agencies/communications-networks-content-and-technology_en)
 under grant agreement No [101135429](https://cordis.europa.eu/project/id/101135429).
+
+## License
+
+[Apache-2.0](LICENSE)

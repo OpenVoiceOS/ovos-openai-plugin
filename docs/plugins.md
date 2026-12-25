@@ -1,83 +1,169 @@
-# Available plugins
+# Plugins
 
-This package ships six plugins. Five are backed by a shared OpenAI Chat Completions client
-(`ovos_openai_plugin.api.OpenAIChatCompletions`); the RAG memory plugin instead talks to an
-OpenAI-compatible vector-stores search API.
+<!-- agent-hint
+covers: the class, entry point, methods and use of each plugin
+source: pyproject.toml, ovos_openai_plugin/chat.py, ovos_openai_plugin/summarizer.py, ovos_openai_plugin/translate.py, ovos_openai_plugin/dialog_transformers.py, ovos_openai_plugin/rag_memory.py
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/configuration.md
+-->
 
-## `ovos-chat-openai-plugin`: Chat engine
+This page tells you what each plugin does and how to call it.
+The [configuration reference](configuration.md) lists the keys.
+The RAG memory plugin searches a vector store. The other plugins send requests to `/chat/completions`.
 
-- **Entry point group:** `opm.agents.chat`
-- **Class:** `ovos_openai_plugin.chat.OpenAIChatEngine` (`ChatEngine`)
+## Chat engine
 
-A multi-turn conversational agent for ovos-persona. Implements:
+- Plugin name: `ovos-chat-openai-plugin`
+- Group: `opm.agents.chat`
+- Class: `ovos_openai_plugin.chat.OpenAIChatEngine`
 
-- `continue_chat(messages, ...) -> AgentMessage`: full response
-- `stream_tokens(messages, ...)`: raw token stream (not TTS-safe)
-- `stream_sentences(messages, ...)`: complete sentences, buffered via
-  [`sentence-stream`](https://pypi.org/project/sentence-stream/) (TTS-safe)
-- `get_response(utterance, ...)`: convenience one-shot helper (from the base class)
+The engine answers a conversation that is a list of messages. A [persona](persona-integration.md) uses it.
 
-System prompt handling is controlled by `system_prompt` and `allow_system_prompts`
-(see [configuration](configuration.md)).
+| Method | Result |
+|---|---|
+| `continue_chat(messages, session_id="default", lang=None, units=None, tools=None)` | The full reply, as one `AgentMessage` |
+| `stream_tokens(messages)` | The reply in pieces, as the server sends them. A piece can be part of a word. |
+| `stream_sentences(messages)` | The reply one sentence at a time, for text-to-speech |
+| `get_response(utterance)` | The reply text to one user sentence |
 
-### Tool / function calling
+The engine does not send the session language or the unit system to the model.
+To get answers in one language, name that language in `system_prompt`.
 
-`OpenAIChatEngine` sets `supports_tools = True`. Pass `ToolBox` object(s) (or OpenAI
-tool dicts) to `continue_chat(..., tools=...)`. The engine exposes them to the model.
-When the model requests a tool, it returns an assistant `AgentMessage` whose
-`tool_calls` (a list of `ToolCall`) are populated. Feed the results back as
-`MessageRole.TOOL` messages and call again to continue. The
-[`ovos-native-toolcall-loop`](https://github.com/OpenVoiceOS/ovos-agentic-loop)
-engine drives this loop for you. This plugin only needs to be the `brain`.
+```python
+from ovos_openai_plugin import OpenAIChatEngine
+from ovos_plugin_manager.templates.agents import AgentMessage, MessageRole
 
-## `ovos-openai-rag-memory-plugin`: RAG memory
+bot = OpenAIChatEngine({"key": "sk-xxxx"})
 
-- **Entry point group:** `opm.agents.memory`
-- **Class:** `ovos_openai_plugin.rag_memory.PersonaServerRAGMemory` (`AgentContextManager`)
+question = AgentMessage(MessageRole.USER, "Tell me a short story.")
+for sentence in bot.stream_sentences([question]):
+    print(sentence)
+```
 
-A persona memory plugin: before each turn, searches a vector store on an OpenAI-compatible server and
-injects the retrieved chunks into the conversation context that the chat engine sees. See
-[RAG memory](rag-memory.md) for the full configuration reference, how to build the vector store it
-searches, and its failure modes.
+### Tool calls
 
-## `ovos-summarizer-openai-plugin`: Summarizer
+The engine sets `supports_tools = True`.
+The keyword argument `tools` of `continue_chat` takes `ToolBox` objects, OpenAI tool dictionaries, or a list of both.
+When the model asks for a tool, the reply has the request in `tool_calls`.
+Add the reply to the messages.
+Run the tool, and add the result as a `MessageRole.TOOL` message with the same `tool_call_id`.
+Then call `continue_chat` again.
+The two stream methods do not take tools.
+The `ovos-native-toolcall-loop` engine of [ovos-agentic-loop](https://github.com/OpenVoiceOS/ovos-agentic-loop) runs this loop.
 
-- **Entry point group:** `opm.agents.summarizer`
-- **Class:** `ovos_openai_plugin.summarizer.OpenAISummarizer` (`SummarizerEngine`)
+## RAG memory
 
-Summarizes a document via `summarize(document, lang=None) -> str`. The prompt is built from
-`prompt_template` (must contain `{content}`).
+- Plugin name: `ovos-openai-rag-memory-plugin`
+- Group: `opm.agents.memory`
+- Class: `ovos_openai_plugin.rag_memory.PersonaServerRAGMemory`
 
-## `ovos-translate-openai-plugin`: Translator
+The plugin searches a vector store before each turn and adds the passages to the conversation.
+See [RAG memory](rag-memory.md).
 
-- **Entry point group:** `opm.lang.translate`
-- **Class:** `ovos_openai_plugin.translate.OpenAITextTranslator` (`LanguageTranslator`)
+## Summarizer
 
-`translate(text, target=None, source=None) -> str`. Language codes are expanded to human-readable
-names (via `linguatag`) before being inserted into the prompt. If `target` is omitted, the configured
-`lang` from OVOS configuration is used. If `source` is omitted, the model auto-detects it.
+- Plugin name: `ovos-summarizer-openai-plugin`
+- Group: `opm.agents.summarizer`
+- Class: `ovos_openai_plugin.summarizer.OpenAISummarizer`
 
-## `ovos-lang-detect-openai-plugin`: Language detector
+The method `summarize(document)` returns a summary of the text.
+The default prompt asks for plain text of two paragraphs or less.
+The method does not use its `lang` argument.
 
-- **Entry point group:** `opm.lang.detect`
-- **Class:** `ovos_openai_plugin.translate.OpenAITextLangDetector` (`LanguageDetector`)
+```python
+from ovos_openai_plugin import OpenAISummarizer
 
-`detect(text) -> str` returns a standardized BCP-47 tag. `detect_probs(text) -> Dict[str, float]`
-returns `{lang: 1.0}`.
+summarizer = OpenAISummarizer({"key": "sk-xxxx"})
+print(summarizer.summarize("A long document."))
+```
 
-## `ovos-dialog-transformer-openai-plugin`: Dialog transformer
+## Translator
 
-- **Entry point group:** `opm.transformer.dialog`
-- **Class:** `ovos_openai_plugin.dialog_transformers.OpenAIDialogTransformer` (`DialogTransformer`)
+- Plugin name: `ovos-translate-openai-plugin`
+- Group: `opm.lang.translate`
+- Class: `ovos_openai_plugin.translate.OpenAITextTranslator`
 
-Rewrites dialog text just before TTS. `transform(dialog, context) -> (text, context)`. The rewrite
-prompt comes from `context["prompt"]` or the configured `rewrite_prompt`. If neither is set, the dialog
-is returned unchanged.
+The method `translate(text, target=None, source=None)` returns the translated text.
+The plugin changes each language code into a language name with `linguatag`, and puts the name in the prompt.
+It puts a code that has no name in the prompt as it is.
+Without `target`, the plugin uses the `lang` value of the OVOS configuration.
+Without `source`, the prompt names no source language.
+The package has no list of languages: the model sets which languages give good results.
 
-## Demo persona
+```python
+from ovos_openai_plugin import OpenAITextTranslator
 
-The `opm.plugin.persona` entry point `Remote Llama` exposes a ready-made persona
-(`ovos_openai_plugin.LLAMA_DEMO`) pointed at a public OpenAI-compatible LLama server.
+translator = OpenAITextTranslator({"key": "sk-xxxx"})
+print(translator.translate("hello world", target="es-ES", source="en-US"))
+```
+
+In `mycroft.conf`, select it with `translation_module` in the `language` section:
+
+```json
+{
+  "language": {
+    "translation_module": "ovos-translate-openai-plugin",
+    "ovos-translate-openai-plugin": {"key": "sk-xxxx"}
+  }
+}
+```
+
+## Language detector
+
+- Plugin name: `ovos-lang-detect-openai-plugin`
+- Group: `opm.lang.detect`
+- Class: `ovos_openai_plugin.translate.OpenAITextLangDetector`
+
+The method `detect(text)` asks the model for a language code, then standardizes the code with `linguatag`.
+The method `detect_probs(text)` returns that code with the probability `1.0`.
+
+```python
+from ovos_openai_plugin import OpenAITextLangDetector
+
+detector = OpenAITextLangDetector({"key": "sk-xxxx"})
+print(detector.detect("Good morning."))
+```
+
+In `mycroft.conf`, select it with `detection_module` in the `language` section:
+
+```json
+{
+  "language": {
+    "detection_module": "ovos-lang-detect-openai-plugin",
+    "ovos-lang-detect-openai-plugin": {"key": "sk-xxxx"}
+  }
+}
+```
+
+## Dialog transformer
+
+- Plugin name: `ovos-dialog-transformer-openai-plugin`
+- Group: `opm.transformer.dialog`
+- Class: `ovos_openai_plugin.dialog_transformers.OpenAIDialogTransformer`
+
+The plugin rewrites a reply before text-to-speech.
+[ovos-audio](https://github.com/OpenVoiceOS/ovos-audio) loads it when its name is in the `dialog_transformers` section:
+
+```json
+{
+  "dialog_transformers": {
+    "ovos-dialog-transformer-openai-plugin": {
+      "key": "sk-xxxx",
+      "rewrite_prompt": "rewrite the text as if it was an angry old man speaking"
+    }
+  }
+}
+```
+
+The rewrite instruction is the `prompt` value of the message context.
+When the context has none, the plugin uses `rewrite_prompt`.
+When both are absent, the reply does not change.
+The user message of the request is the instruction, then `" : "`, then the reply.
+
+The plugin has the priority `10`.
+A plugin with a lower priority number runs first.
+To turn the plugin off and keep its settings, set `"active": false` in its section.
 
 ---
-[← Configuration reference](configuration.md) · [Home](../README.md) · [Persona integration →](persona-integration.md)
+[Home](index.md) · [Configuration →](configuration.md)
